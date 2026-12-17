@@ -16,6 +16,8 @@ object DatabaseProvider {
                 ClientDatabase::class.java,
                 "gym_database"
             )
+                // La 10->11 crea la tabla de entradas sin borrar nada
+                .addMigrations(ClientDatabase.MIGRATION_10_11)
                 .fallbackToDestructiveMigration()
                 .build()
         }

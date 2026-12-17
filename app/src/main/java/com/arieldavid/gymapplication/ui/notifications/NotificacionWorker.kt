@@ -3,10 +3,9 @@ package com.arieldavid.gymapplication.workers
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import android.content.Context
-import android.os.Build
-import androidx.annotation.RequiresApi
 import com.arieldavid.gymapplication.local.database.DatabaseProvider
 import com.arieldavid.gymapplication.ui.notifications.NotificationHelper
+import com.arieldavid.gymapplication.ui.notifications.WorkScheduler
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -15,10 +14,9 @@ class NotificacionWorker(
     params: WorkerParameters
 ) : CoroutineWorker(context, params) {
 
-    @RequiresApi(Build.VERSION_CODES.O)
     override suspend fun doWork(): Result {
 
-        try {
+        return try {
 
             val db = DatabaseProvider.getDatabase(applicationContext)
 
@@ -45,7 +43,7 @@ class NotificacionWorker(
                     NotificationHelper.mostrarNotificacion(
                         applicationContext,
                         "Membresía vencida",
-                        "Hola ${cliente.nombre}, tu membresía está vencida. Regulariza tu pago."
+                        "Hola ${cliente.nombre ?: "usuario"}, tu membresía está vencida. Regulariza tu pago."
                     )
 
                 }
@@ -55,7 +53,7 @@ class NotificacionWorker(
                     NotificationHelper.mostrarNotificacion(
                         applicationContext,
                         "Membresía próxima a vencer",
-                        "Hola ${cliente.nombre}, tu membresía vence mañana."
+                        "Hola ${cliente.nombre ?: "usuario"}, tu membresía vence mañana."
                     )
 
                 }
@@ -65,19 +63,55 @@ class NotificacionWorker(
                     NotificationHelper.mostrarNotificacion(
                         applicationContext,
                         "Membresía próxima a vencer",
-                        "Hola ${cliente.nombre}, tu membresía vence en 5 días."
+                        "Hola ${cliente.nombre ?: "usuario"}, tu membresía vence en 5 días."
+                    )
+
+                }
+
+                dias == 4L -> {
+
+                    NotificationHelper.mostrarNotificacion(
+                        applicationContext,
+                        "Membresía próxima a vencer",
+                        "Hola ${cliente.nombre ?: "usuario"}, tu membresía vence en 4 días."
+                    )
+
+                }
+
+                dias == 3L -> {
+
+                    NotificationHelper.mostrarNotificacion(
+                        applicationContext,
+                        "Membresía próxima a vencer",
+                        "Hola ${cliente.nombre ?: "usuario"}, tu membresía vence en 3 días."
+                    )
+
+                }
+
+                dias == 2L -> {
+
+                    NotificationHelper.mostrarNotificacion(
+                        applicationContext,
+                        "Membresía próxima a vencer",
+                        "Hola ${cliente.nombre ?: "usuario"}, tu membresía vence en 2 días."
                     )
 
                 }
             }
 
-            return Result.success()
+            Result.success()
 
         } catch (e: Exception) {
 
             e.printStackTrace()
 
-            return Result.failure()
+            Result.failure()
+
+        } finally {
+
+            // Programa el aviso de mañana pase lo que pase,
+            // para que la cadena diaria no se corte nunca.
+            WorkScheduler.schedule(applicationContext)
         }
     }
 }

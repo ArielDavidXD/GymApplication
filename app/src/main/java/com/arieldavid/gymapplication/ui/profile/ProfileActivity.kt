@@ -1,9 +1,16 @@
 package com.arieldavid.gymapplication.ui.profile
 
+import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import android.util.Log
-import androidx.annotation.RequiresApi
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -26,6 +33,8 @@ import com.arieldavid.gymapplication.local.database.DatabaseProvider
 import com.arieldavid.gymapplication.local.entity.ClientEntity
 import com.arieldavid.gymapplication.ui.PerfilRepository
 import com.arieldavid.gymapplication.ui.colores.*
+import com.arieldavid.gymapplication.ui.theme.ThemeManager
+import com.arieldavid.gymapplication.ui.theme.ThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -38,14 +47,23 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.CardMembership
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
 
 @Serializable
 data class Cliente(
@@ -73,7 +91,7 @@ data class Payment(
     val fecha_sig_pago: String? = null
 )
 
-@RequiresApi(Build.VERSION_CODES.O)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(navController: NavController) {
 
@@ -92,12 +110,20 @@ fun ProfileScreen(navController: NavController) {
         mutableStateOf(false)
     }
 
+    // Se incrementa para reintentar la carga tras un error
+    var reintento by remember {
+        mutableIntStateOf(0)
+    }
+
 
     val db = DatabaseProvider.getDatabase(context)
     val dao = db.clientDAO()
 
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(reintento) {
+
+        loading = true
+        errorCarga = false
 
         val prefs = context.getSharedPreferences(
             "auth",
@@ -427,14 +453,46 @@ fun ProfileScreen(navController: NavController) {
 
         loading -> {
 
-            CircularProgressIndicator()
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MainBackground),
+                contentAlignment = Alignment.Center
+            ) {
 
+                CircularProgressIndicator()
+            }
         }
 
         errorCarga -> {
 
-            Text("Error")
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MainBackground),
+                contentAlignment = Alignment.Center
+            ) {
 
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+
+                    Text(
+                        text = "No se pudo cargar tu perfil",
+                        color = TextoPrincipal,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Button(
+                        onClick = {
+                            reintento++
+                        }
+                    ) {
+
+                        Text("Reintentar")
+                    }
+                }
+            }
         }
 
         perfil != null -> {
@@ -454,6 +512,12 @@ fun ProfileScreen(navController: NavController) {
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
 
+                        val iniciales = cliente.nombre.trim()
+                            .split(Regex("\\s+"))
+                            .filter { it.isNotBlank() }
+                            .take(2)
+                            .joinToString("") { it.first().uppercase() }
+
                         Surface(
                             modifier = Modifier
                                 .size(110.dp)
@@ -463,21 +527,36 @@ fun ProfileScreen(navController: NavController) {
                                 )
                                 .border(
                                     width = 3.dp,
-                                    color = Color.White,
+                                    color = EstadoPagado.copy(alpha = 0.35f),
                                     shape = CircleShape
                                 ),
                             shape = CircleShape,
-                            color = Color(0xFF4CAF50)
+                            color = EstadoPagado
                         ) {
 
-                            Icon(
-                                imageVector = Icons.Default.Person,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier
-                                    .padding(24.dp)
-                                    .fillMaxSize()
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+
+                                if (iniciales.isBlank()) {
+
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier
+                                            .padding(24.dp)
+                                            .fillMaxSize()
+                                    )
+
+                                } else {
+
+                                    Text(
+                                        text = iniciales,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        style = MaterialTheme.typography.headlineMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(18.dp))
@@ -491,21 +570,25 @@ fun ProfileScreen(navController: NavController) {
 
                         Spacer(modifier = Modifier.height(6.dp))
 
-                        Surface(
-                            color = Color(0xFF2E7D32),
-                            shape = RoundedCornerShape(50)
-                        ) {
+                        if (cliente.numero_cliente != null) {
 
-                            Text(
-                                text = "Cliente #${cliente.numero_cliente}",
-                                color = Color.White,
-                                modifier = Modifier.padding(
-                                    horizontal = 16.dp,
-                                    vertical = 6.dp
-                                ),
-                                style = MaterialTheme.typography.labelLarge
-                            )
+                            Surface(
+                                color = CardSelect,
+                                shape = RoundedCornerShape(50)
+                            ) {
 
+                                Text(
+                                    text = "Cliente #${cliente.numero_cliente}",
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(
+                                        horizontal = 16.dp,
+                                        vertical = 6.dp
+                                    ),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+
+                            }
                         }
 
                     }
@@ -522,7 +605,91 @@ fun ProfileScreen(navController: NavController) {
 
                     Spacer(modifier = Modifier.height(20.dp))
 
-                    Button(
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = Cards
+                        )
+                    ) {
+
+                        Column(
+                            modifier = Modifier.padding(20.dp)
+                        ) {
+
+                            Text(
+                                text = "Apariencia",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = TextoPrincipal
+                            )
+
+                            Spacer(modifier = Modifier.height(4.dp))
+
+                            Text(
+                                text = "Elige el tema de la app",
+                                color = TextoSecundario,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            SingleChoiceSegmentedButtonRow(
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+
+                                SegmentedButton(
+                                    selected = ThemeManager.mode == ThemeMode.SYSTEM,
+                                    onClick = {
+                                        ThemeManager.setMode(context, ThemeMode.SYSTEM)
+                                    },
+                                    shape = SegmentedButtonDefaults.itemShape(
+                                        index = 0,
+                                        count = 3
+                                    )
+                                ) {
+
+                                    Text("Sistema")
+                                }
+
+                                SegmentedButton(
+                                    selected = ThemeManager.mode == ThemeMode.LIGHT,
+                                    onClick = {
+                                        ThemeManager.setMode(context, ThemeMode.LIGHT)
+                                    },
+                                    shape = SegmentedButtonDefaults.itemShape(
+                                        index = 1,
+                                        count = 3
+                                    )
+                                ) {
+
+                                    Text("Claro")
+                                }
+
+                                SegmentedButton(
+                                    selected = ThemeManager.mode == ThemeMode.DARK,
+                                    onClick = {
+                                        ThemeManager.setMode(context, ThemeMode.DARK)
+                                    },
+                                    shape = SegmentedButtonDefaults.itemShape(
+                                        index = 2,
+                                        count = 3
+                                    )
+                                ) {
+
+                                    Text("Oscuro")
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    RecordatoriosPagoCard()
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    OutlinedButton(
 
                         onClick = {
 
@@ -530,14 +697,22 @@ fun ProfileScreen(navController: NavController) {
 
                                 dao.deleteAll()
 
+                                // La racha es de cada cliente: se borra con la sesión
+                                db.entradaDAO().deleteAll()
+
                                 val prefs = context.getSharedPreferences(
                                     "auth",
                                     Context.MODE_PRIVATE
                                 )
 
+                                // Se conserva el tema elegido aunque se borre la sesión
+                                val temaActual = ThemeManager.mode
+
                                 prefs.edit()
                                     .clear()
                                     .apply()
+
+                                ThemeManager.setMode(context, temaActual)
 
                                 navController.navigate("login") {
                                     popUpTo(0)
@@ -545,8 +720,13 @@ fun ProfileScreen(navController: NavController) {
                             }
                         },
 
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.Red
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        ),
+
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.error
                         ),
 
                         modifier = Modifier
@@ -556,7 +736,8 @@ fun ProfileScreen(navController: NavController) {
 
                         Text(
                             "CERRAR SESIÓN",
-                            color = Color.White
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp
                         )
                     }
 
@@ -568,7 +749,6 @@ fun ProfileScreen(navController: NavController) {
 
 }
 
-@RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun MembershipCard(
     fechaPago: String
@@ -586,16 +766,39 @@ fun MembershipCard(
         java.time.temporal.ChronoUnit.DAYS.between(hoy, it)
     } ?: 999
 
-    val (titulo, colorEstado) = when {
+    val cargando = fechaPago == "-"
 
-        diasRestantes < 0 ->
-            "🔴 Membresía vencida" to Color(0xFFD32F2F)
+    val colorEstado = when {
 
-        diasRestantes <= 5 ->
-            "🟠 Próxima a vencer" to Color(0xFFFF9800)
+        diasRestantes < 0 -> Color(0xFFE5484D)
 
-        else ->
-            "🟢 Membresía activa" to Color(0xFF4CAF50)
+        diasRestantes <= 5 -> Color(0xFFF59E0B)
+
+        else -> EstadoPagado
+    }
+
+    val colorAnimado by animateColorAsState(
+        targetValue = colorEstado,
+        label = "colorEstado"
+    )
+
+    val titulo = when {
+
+        diasRestantes < 0 -> "Membresía vencida"
+
+        diasRestantes <= 5 -> "Próxima a vencer"
+
+        else -> "Membresía activa"
+    }
+
+    // Progreso dentro del ciclo mensual (aprox. 30 días)
+    val progreso = when {
+
+        cargando -> 0f
+
+        diasRestantes < 0 -> 1f
+
+        else -> ((30 - diasRestantes).coerceIn(0, 30)) / 30f
     }
 
     Card(
@@ -614,14 +817,53 @@ fun MembershipCard(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
 
-            Text(
-                text = titulo,
-                color = colorEstado,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
+            if (cargando) {
 
-            Spacer(modifier = Modifier.height(12.dp))
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    color = colorAnimado,
+                    strokeWidth = 2.dp
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = "Consultando tu membresía...",
+                    color = TextoSecundario,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+
+            } else {
+
+                Surface(
+                    color = colorAnimado.copy(alpha = 0.15f),
+                    shape = RoundedCornerShape(50)
+                ) {
+
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(colorAnimado, CircleShape)
+                        )
+
+                        Spacer(modifier = Modifier.width(7.dp))
+
+                        Text(
+                            text = titulo,
+                            color = colorAnimado,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
 
             Text(
                 text = "Próximo pago",
@@ -631,36 +873,44 @@ fun MembershipCard(
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = formatDate(fechaPago),
+                text = if (cargando) "—" else formatDate(fechaPago),
                 color = TextoPrincipal,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            if (diasRestantes >= 0) {
+            LinearProgressIndicator(
+                progress = { progreso },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(50)),
+                color = colorAnimado,
+                trackColor = colorAnimado.copy(alpha = 0.15f)
+            )
 
-                Text(
-                    text = "Faltan $diasRestantes días",
-                    color = colorEstado,
-                    style = MaterialTheme.typography.bodyMedium
-                )
+            Spacer(modifier = Modifier.height(10.dp))
 
-            } else {
+            Text(
+                text = when {
 
-                Text(
-                    text = "Pago pendiente",
-                    color = colorEstado,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
+                    cargando -> "Membresía no sincronizada"
+
+                    diasRestantes < 0 -> "Pago pendiente"
+
+                    else -> "Faltan $diasRestantes días"
+                },
+                color = if (cargando) TextoSecundario else colorAnimado,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (cargando) FontWeight.Normal else FontWeight.SemiBold
+            )
 
         }
 
     }
 }
-@RequiresApi(Build.VERSION_CODES.O)
 fun formatDate(date: String): String {
 
     return try {
@@ -686,6 +936,228 @@ fun formatDate(date: String): String {
     }
 
 }
+
+    @Composable
+    fun RecordatoriosPagoCard() {
+
+        val context = LocalContext.current
+
+        val powerManager = remember {
+            context.getSystemService(
+                Context.POWER_SERVICE
+            ) as PowerManager
+        }
+
+        var exentoDeBateria by remember {
+            mutableStateOf(
+                powerManager.isIgnoringBatteryOptimizations(
+                    context.packageName
+                )
+            )
+        }
+
+        // Al volver de Ajustes se refresca el estado
+        val lifecycleOwner = LocalLifecycleOwner.current
+
+        DisposableEffect(lifecycleOwner) {
+
+            val observador = LifecycleEventObserver { _, event ->
+
+                if (event == Lifecycle.Event.ON_RESUME) {
+
+                    exentoDeBateria =
+                        powerManager.isIgnoringBatteryOptimizations(
+                            context.packageName
+                        )
+                }
+            }
+
+            lifecycleOwner.lifecycle.addObserver(observador)
+
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observador)
+            }
+        }
+
+        val notificacionesActivas =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+
+            } else {
+                true
+            }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = Cards
+            )
+        ) {
+
+            Column(
+                modifier = Modifier.padding(20.dp)
+            ) {
+
+                Text(
+                    text = "Recordatorios de pago",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = TextoPrincipal
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = "El aviso llega a las 9:00 aunque no abras la app",
+                    color = TextoSecundario,
+                    style = MaterialTheme.typography.bodySmall
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+
+                    Icon(
+                        imageVector = Icons.Default.NotificationsActive,
+                        contentDescription = null,
+                        tint = EstadoPagado,
+                        modifier = Modifier.size(22.dp)
+                    )
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Column(
+                        modifier = Modifier.weight(1f)
+                    ) {
+
+                        Text(
+                            text = "Notificaciones",
+                            color = TextoPrincipal,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
+                        Text(
+                            text = if (notificacionesActivas) {
+                                "Activadas"
+                            } else {
+                                "Desactivadas en los ajustes del teléfono"
+                            },
+                            color = TextoSecundario,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+
+                    if (!notificacionesActivas) {
+
+                        Spacer(modifier = Modifier.width(10.dp))
+
+                        Button(
+                            onClick = {
+
+                                try {
+                                    context.startActivity(
+                                        Intent(
+                                            Settings.ACTION_APP_NOTIFICATION_SETTINGS
+                                        ).putExtra(
+                                            Settings.EXTRA_APP_PACKAGE,
+                                            context.packageName
+                                        )
+                                    )
+                                } catch (e: Exception) {
+                                    // Algunos fabricantes no muestran este ajuste
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = EstadoPagado,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        ) {
+
+                            Text("Activar")
+                        }
+                    }
+                }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 12.dp)
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+
+                    Icon(
+                        imageVector = Icons.Default.BatterySaver,
+                        contentDescription = null,
+                        tint = EstadoPagado,
+                        modifier = Modifier.size(22.dp)
+                    )
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Column(
+                        modifier = Modifier.weight(1f)
+                    ) {
+
+                        Text(
+                            text = "Ahorro de batería",
+                            color = TextoPrincipal,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
+                        Text(
+                            text = if (exentoDeBateria) {
+                                "Sin restricción: el aviso llega puntual"
+                            } else {
+                                "Optimizada: el aviso puede retrasarse"
+                            },
+                            color = TextoSecundario,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+
+                    if (!exentoDeBateria) {
+
+                        Spacer(modifier = Modifier.width(10.dp))
+
+                        Button(
+                            onClick = {
+
+                                try {
+                                    context.startActivity(
+                                        Intent(
+                                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                            Uri.parse("package:${context.packageName}")
+                                        )
+                                    )
+                                } catch (e: Exception) {
+                                    // Algunos fabricantes no muestran este ajuste
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = EstadoPagado,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        ) {
+
+                            Text("Activar")
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     @Composable
     fun ProfileInfoCard(cliente: Cliente) {
@@ -746,6 +1218,19 @@ fun formatDate(date: String): String {
                         cliente.entrenador!!
                     )
                 }
+
+                val turno = nombreTurnoDesdeId(cliente.id_turno)
+
+                if (turno != null) {
+
+                    HorizontalDivider()
+
+                    InfoRow(
+                        Icons.Default.Schedule,
+                        "Turno",
+                        turno
+                    )
+                }
             }
         }
     }
@@ -768,7 +1253,7 @@ fun formatDate(date: String): String {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = Color(0xFF4CAF50),
+                tint = EstadoPagado,
                 modifier = Modifier.size(24.dp)
             )
 
@@ -856,5 +1341,24 @@ fun formatDate(date: String): String {
 
             else -> null
         }
+    }
+
+    /** Inverso de [idDesdeEnumTurno]: id del turno -> etiqueta legible. */
+    fun nombreTurnoDesdeId(id: Int?): String? = when (id) {
+
+        1 -> "07:00 - 08:00"
+        2 -> "08:00 - 09:00"
+        3 -> "09:00 - 10:00"
+        4 -> "10:00 - 11:00"
+        5 -> "11:00 - 12:00"
+        6 -> "14:00 - 15:00"
+        7 -> "15:00 - 16:00"
+        8 -> "16:00 - 17:00"
+        9 -> "17:00 - 18:00"
+        10 -> "18:00 - 19:00"
+        11 -> "19:00 - 20:00"
+        12 -> "20:00 - 21:00"
+
+        else -> null
     }
 

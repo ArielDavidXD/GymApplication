@@ -1,51 +1,58 @@
 package com.arieldavid.gymapplication.ui.notifications
 
 import android.content.Context
-import android.os.Build
-import androidx.annotation.RequiresApi
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.arieldavid.gymapplication.workers.NotificacionWorker
 import java.time.Duration
 import java.time.LocalDateTime
-import java.time.LocalTime
 import java.util.concurrent.TimeUnit
 
 object WorkScheduler {
 
-    @RequiresApi(Build.VERSION_CODES.O)
+    /**
+     * Deja programado UN aviso para las próximas 9:00.
+     *
+     * El propio worker se vuelve a programar para el día siguiente al
+     * terminar, así el aviso cae siempre a la misma hora. Un trabajo
+     * periódico sin flex, en cambio, puede terminar ejecutándose a
+     * cualquier hora del día.
+     *
+     * El nombre único lleva la fecha objetivo y la política es KEEP:
+     * si ya existe un aviso pendiente para ese día, no se cancela ni
+     * se duplica aunque la app se abra varias veces.
+     */
     fun schedule(context: Context) {
 
         val ahora = LocalDateTime.now()
 
-        var proximaEjecucion = ahora.withHour(9)
+        var proxima = ahora.withHour(9)
             .withMinute(0)
             .withSecond(0)
             .withNano(0)
 
-        // Si ya pasaron las 9 AM, programar para mañana
-        if (ahora.isAfter(proximaEjecucion)) {
-            proximaEjecucion = proximaEjecucion.plusDays(1)
+        if (!ahora.isBefore(proxima)) {
+            proxima = proxima.plusDays(1)
         }
 
-        val delay = Duration.between(ahora, proximaEjecucion)
+        val nombre = "altapinta_notif_" + proxima.toLocalDate()
+
+        val delay =
+            Duration.between(ahora, proxima).toMinutes()
 
         val request =
-            PeriodicWorkRequestBuilder<NotificacionWorker>(
-                1,
-                TimeUnit.DAYS
-            )
+            OneTimeWorkRequestBuilder<NotificacionWorker>()
                 .setInitialDelay(
-                    delay.toMinutes(),
+                    delay.coerceAtLeast(1),
                     TimeUnit.MINUTES
                 )
                 .build()
 
         WorkManager.getInstance(context)
-            .enqueueUniquePeriodicWork(
-                "altapinta_notifications",
-                ExistingPeriodicWorkPolicy.UPDATE,
+            .enqueueUniqueWork(
+                nombre,
+                ExistingWorkPolicy.KEEP,
                 request
             )
     }

@@ -1,6 +1,7 @@
 package com.arieldavid.gymapplication
 
 import android.Manifest
+import android.app.Activity
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -9,10 +10,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -28,6 +32,8 @@ import com.arieldavid.gymapplication.ui.notifications.NotificationHelper
 import com.arieldavid.gymapplication.ui.notifications.WorkScheduler
 import com.arieldavid.gymapplication.ui.profile.ProfileScreen
 import com.arieldavid.gymapplication.ui.theme.GymApplicationTheme
+import com.arieldavid.gymapplication.ui.theme.ThemeManager
+import com.arieldavid.gymapplication.ui.theme.esTemaOscuro
 import com.arieldavid.gymapplication.ui.trainers.TrainerScreen
 import kotlinx.coroutines.launch
 
@@ -43,6 +49,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Carga el tema elegido por el usuario antes de dibujar la UI
+        ThemeManager.init(this)
 
 
         // Si hay una IP guardada, se configura al instante (sin red) para que
@@ -83,6 +92,9 @@ class MainActivity : ComponentActivity() {
 
         NotificationHelper.createChannel(this)
 
+        // Deja programado el aviso de pago de las 9:00 aunque la app
+        // no se vuelva a abrir (con desugaring java.time funciona
+        // desde Android 7)
         WorkScheduler.schedule(this)
 
 
@@ -93,7 +105,25 @@ class MainActivity : ComponentActivity() {
         setContent {
 
 
-            GymApplicationTheme {
+            val temaOscuro = esTemaOscuro()
+
+            GymApplicationTheme(darkTheme = temaOscuro) {
+
+                // Iconos de las barras del sistema acordes al tema de la app
+                val view = LocalView.current
+
+                if (!view.isInEditMode) {
+
+                    SideEffect {
+
+                        val window = (view.context as Activity).window
+
+                        WindowCompat.getInsetsController(window, view).apply {
+                            isAppearanceLightStatusBars = !temaOscuro
+                            isAppearanceLightNavigationBars = !temaOscuro
+                        }
+                    }
+                }
 
 
                 val navController = rememberNavController()
@@ -136,7 +166,10 @@ class MainActivity : ComponentActivity() {
 
                     bottomBar = {
 
-                        if (currentRoute != "login") {
+                        // Sin barra en login ni en las pantallas de recupero de clave
+                        if (currentRoute != "login" &&
+                            currentRoute != "recuperar" &&
+                            currentRoute != "nueva_password") {
 
                             BottomBar(navController)
 
@@ -254,8 +287,8 @@ class MainActivity : ComponentActivity() {
 
     }
     private fun aplicarIp(ip: String) {
-        SpringRepository.actualizarIp(ip)
-        LocalApi.actualizarIp(ip)
+        SpringRepository.actualizarIp(this, ip)
+        LocalApi.actualizarIp(this, ip)
     }
 
 }

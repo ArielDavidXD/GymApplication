@@ -3,6 +3,7 @@ package com.arieldavid.gymapplication.ui.notifications
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -24,7 +25,9 @@ object NotificationHelper {
                 CHANNEL_ID,
                 "Recordatorios de Pago",
                 NotificationManager.IMPORTANCE_HIGH
-            )
+            ).apply {
+                description = "Avisos sobre el vencimiento de tu membresía"
+            }
 
             val manager =
                 context.getSystemService(
@@ -42,6 +45,10 @@ object NotificationHelper {
     ) {
         Log.d("NOTIFICATION", "Intentando mostrar notificación")
 
+        // Por si el worker corre sin que la app se haya abierto todavía
+        // (ej. tras un reinicio): sin canal, Android 8+ descarta la notificación.
+        createChannel(context)
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
 
             if (
@@ -54,15 +61,35 @@ object NotificationHelper {
             }
         }
 
+        // Al tocar la notificación se abre la app
+        val abrirApp =
+            context.packageManager.getLaunchIntentForPackage(context.packageName)
+
+        val pending = abrirApp?.let {
+
+            PendingIntent.getActivity(
+                context,
+                0,
+                it,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+        }
+
         val notification = NotificationCompat.Builder(
             context,
             CHANNEL_ID
         )
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_notificacion)
             .setContentTitle(titulo)
             .setContentText(mensaje)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(mensaje))
+            .setColor(ContextCompat.getColor(context, R.color.verde_marca))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
+            .apply {
+                if (pending != null) setContentIntent(pending)
+            }
             .build()
 
         NotificationManagerCompat.from(context)

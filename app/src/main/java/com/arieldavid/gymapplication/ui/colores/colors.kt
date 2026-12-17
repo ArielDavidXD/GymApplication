@@ -1,12 +1,31 @@
 package com.arieldavid.gymapplication.ui.colores
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-val MainBackground = Color(0xFF0D0D0D)
-val Sidebar = Color(0xFF121212)
-val Cards = Color(0xFF2A2A2A)
-val TextoPrincipal = Color(0xFFFFFFFF)
-val TextoSecundario = Color(0xFFB3B3B3)
-val Botones = Color(0xFF333333)
-val EstadoPagado = Color(0xFF22C55E)
-val CardSelect = Color(0xFF202020)
+// Tokens de diseño: leen del colorScheme activo para que el cambio
+// de tema (claro/oscuro) se aplique en toda la app sin tocar pantallas.
+val MainBackground: Color
+    @Composable get() = MaterialTheme.colorScheme.background
+
+val Sidebar: Color
+    @Composable get() = MaterialTheme.colorScheme.surface
+
+val Cards: Color
+    @Composable get() = MaterialTheme.colorScheme.surfaceVariant
+
+val TextoPrincipal: Color
+    @Composable get() = MaterialTheme.colorScheme.onBackground
+
+val TextoSecundario: Color
+    @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
+
+val Botones: Color
+    @Composable get() = MaterialTheme.colorScheme.secondaryContainer
+
+val EstadoPagado: Color
+    @Composable get() = MaterialTheme.colorScheme.primary
+
+val CardSelect: Color
+    @Composable get() = MaterialTheme.colorScheme.primaryContainer

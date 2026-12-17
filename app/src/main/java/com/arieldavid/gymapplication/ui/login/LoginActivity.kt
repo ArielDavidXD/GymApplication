@@ -15,11 +15,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,6 +42,7 @@ import com.arieldavid.gymapplication.local.database.DatabaseProvider
 import com.arieldavid.gymapplication.local.entity.ClientEntity
 import com.arieldavid.gymapplication.local.entity.MembresiaEntity
 import com.arieldavid.gymapplication.local.entity.TrainerEntity
+import com.arieldavid.gymapplication.ui.colores.EstadoPagado
 import com.arieldavid.gymapplication.ui.colores.MainBackground
 import com.arieldavid.gymapplication.ui.colores.TextoPrincipal
 import com.arieldavid.gymapplication.ui.colores.TextoSecundario
@@ -252,13 +256,12 @@ fun LoginScreen(
 
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding(),
+                .fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
                 text = "ALTAPINTA GYM",
-                color = Color.White,
+                color = TextoPrincipal,
                 fontSize = 32.sp,
                 fontWeight = FontWeight.Black,
                 fontStyle = FontStyle.Italic,
@@ -271,7 +274,7 @@ fun LoginScreen(
                 modifier = Modifier
                     .width(60.dp)
                     .height(3.dp)
-                    .background(Color.White)
+                    .background(TextoPrincipal)
             )
         }
 
@@ -365,16 +368,24 @@ fun LoginScreen(
                     .height(55.dp),
 
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.LightGray
+                    containerColor = EstadoPagado,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
                 ),
 
-                shape = RoundedCornerShape(4.dp)
+                shape = MaterialTheme.shapes.medium
 
             ) {
 
+                Icon(
+                    imageVector = Icons.Default.QrCodeScanner,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+
+                Spacer(modifier = Modifier.width(8.dp))
+
                 Text(
                     text = "VINCULAR CLIENTE",
-                    color = Color.Black,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 2.sp
                 )

@@ -1,5 +1,6 @@
 package com.arieldavid.gymapplication.local.QrLocal
 
+import android.content.Context
 import android.util.Log
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -11,12 +12,15 @@ import java.time.LocalDateTime
 
 object SpringRepository {
 
-    private val client = OkHttpClient()
+    private var client: OkHttpClient = OkHttpClient()
 
     var BASE_URL = ""
 
-    fun actualizarIp(ip: String) {
+    fun actualizarIp(context: Context, ip: String) {
         BASE_URL = "http://$ip:8080"
+        // Atado a la WiFi local: funciona aunque los datos móviles
+        // sean la red principal del teléfono.
+        client = WifiLocal.crearClienteLocal(context)
     }
 
     suspend fun yaEntroHoy(idCliente: String): Boolean {

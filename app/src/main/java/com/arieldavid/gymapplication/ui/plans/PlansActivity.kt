@@ -2,14 +2,19 @@ package com.arieldavid.gymapplication.ui.home
 
 import android.content.Context
 import android.util.Log
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -17,24 +22,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.arieldavid.gymapplication.AuthClass
+import com.arieldavid.gymapplication.local.database.DatabaseProvider
 import com.arieldavid.gymapplication.ui.colores.Cards
+import com.arieldavid.gymapplication.ui.colores.CardSelect
+import com.arieldavid.gymapplication.ui.colores.EstadoPagado
 import com.arieldavid.gymapplication.ui.colores.MainBackground
 import com.arieldavid.gymapplication.ui.colores.TextoPrincipal
 import com.arieldavid.gymapplication.ui.colores.TextoSecundario
-import kotlinx.serialization.Serializable
+import com.arieldavid.gymapplication.ui.plans.PlansRepository
+import com.arieldavid.gymapplication.ui.theme.DoradoPremium
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import com.arieldavid.gymapplication.ui.MembresiaRepository
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import com.arieldavid.gymapplication.local.database.DatabaseProvider
-import com.arieldavid.gymapplication.local.entity.MembresiaEntity
-import com.arieldavid.gymapplication.ui.plans.PlansRepository
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.WorkspacePremium
-import com.arieldavid.gymapplication.AuthClass
+import kotlinx.serialization.Serializable
+import java.util.Locale
 
 @Serializable
 data class Membresia(
@@ -42,7 +43,7 @@ data class Membresia(
     val nombre: String? = null,
     val precio_normal: Double? = null,
     val precio_transferencia: Double? = null,
-    val beneficio: String? =null
+    val beneficio: String? = null
 )
 
 
@@ -119,7 +120,7 @@ fun PlanesScreen(navController: NavController) {
         modifier = Modifier
             .fillMaxSize()
             .background(MainBackground)
-            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
 
@@ -163,6 +164,10 @@ fun PlanesScreen(navController: NavController) {
     }
 }
 
+// Precio sin decimales raros: 12000.0 -> "12.000"
+fun formatoPrecio(precio: Double?): String =
+    precio?.let { String.format(Locale("es", "AR"), "%,.0f", it) } ?: "-"
+
 
 @Composable
 fun PlanCardBasic(
@@ -170,9 +175,15 @@ fun PlanCardBasic(
     esActual: Boolean
 ) {
 
+    val colorBorde by animateColorAsState(
+        targetValue = if (esActual) EstadoPagado else Color.Transparent,
+        label = "bordeBasico"
+    )
+
     Card(
         colors = CardDefaults.cardColors(containerColor = Cards),
         shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.5.dp, colorBorde),
         modifier = Modifier.fillMaxWidth()
     ) {
 
@@ -181,11 +192,13 @@ fun PlanCardBasic(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
 
                     Icon(
@@ -202,34 +215,22 @@ fun PlanCardBasic(
                     )
                 }
 
-                if (esActual) {
-                    Text(
-                        text = "Tu membresía",
-                        color = TextoPrincipal,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                BadgePlan(esActual = esActual, premium = false)
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                "Precio normal: $${membresia.precio_normal ?: 0.0}",
+                "Precio normal: $${formatoPrecio(membresia.precio_normal)}",
                 color = TextoPrincipal,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
 
             Text(
-                "Transferencia: $${membresia.precio_transferencia ?: 0.0}",
+                "Transferencia: $${formatoPrecio(membresia.precio_transferencia)} /Mes",
                 color = TextoSecundario,
                 style = MaterialTheme.typography.bodyMedium
-            )
-
-            Text(
-                "/Mes",
-                color = TextoSecundario
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -243,18 +244,26 @@ fun PlanCardBasic(
         }
     }
 }
+
 @Composable
 fun PlanCardPremium(
     membresia: Membresia,
     esActual: Boolean
 ) {
 
+    val colorBorde by animateColorAsState(
+        targetValue = if (esActual) EstadoPagado else Color.Transparent,
+        label = "bordePremium"
+    )
+
     Card(
         colors = CardDefaults.cardColors(
-            containerColor = Color(0xFF303030)
+            containerColor = Cards
         ),
 
         shape = RoundedCornerShape(20.dp),
+
+        border = BorderStroke(1.5.dp, colorBorde),
 
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -265,66 +274,98 @@ fun PlanCardPremium(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
 
                     Icon(
                         imageVector = Icons.Default.WorkspacePremium,
                         contentDescription = null,
-                        tint = Color(0xFFFFD700)
+                        tint = DoradoPremium
                     )
 
                     Text(
                         text = "PREMIUM",
-                        color = Color.White,
+                        color = TextoPrincipal,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleMedium
                     )
                 }
 
-                if (esActual) {
-                    Text(
-                        text = "Tu membresía",
-                        color = Color(0xFFE0E0E0),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                BadgePlan(esActual = esActual, premium = true)
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                "Precio normal: $${membresia.precio_normal ?: 0.0}",
-                color = Color.White,
+                "Precio normal: $${formatoPrecio(membresia.precio_normal)}",
+                color = TextoPrincipal,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
 
             Text(
-                "Transferencia: $${membresia.precio_transferencia ?: 0.0}",
-                color = Color(0xFFBDBDBD),
+                "Transferencia: $${formatoPrecio(membresia.precio_transferencia)} /Mes",
+                color = TextoSecundario,
                 style = MaterialTheme.typography.bodyMedium
-            )
-
-            Text(
-                "/Mes",
-                color = Color(0xFFAAAAAA)
             )
 
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
                 "• ${membresia.beneficio}",
-                color = Color(0xFFAAAAAA)
+                color = TextoSecundario
             )
 
             Spacer(modifier = Modifier.height(16.dp))
 
+        }
+    }
+}
+
+// Chip del extremo superior derecho: "TU PLAN" si es la membresía del
+// cliente, "RECOMENDADO" en el Premium si no lo es.
+@Composable
+fun BadgePlan(
+    esActual: Boolean,
+    premium: Boolean
+) {
+
+    if (esActual) {
+
+        Surface(
+            color = CardSelect,
+            shape = RoundedCornerShape(50)
+        ) {
+
+            Text(
+                text = "TU PLAN",
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            )
+        }
+
+    } else if (premium) {
+
+        Surface(
+            color = DoradoPremium.copy(alpha = 0.15f),
+            shape = RoundedCornerShape(50)
+        ) {
+
+            Text(
+                text = "RECOMENDADO",
+                color = DoradoPremium,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            )
         }
     }
 }

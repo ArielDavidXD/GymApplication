@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import com.arieldavid.gymapplication.AuthClass
+import com.arieldavid.gymapplication.ui.colores.EstadoPagado
 import com.arieldavid.gymapplication.ui.colores.MainBackground
 import com.arieldavid.gymapplication.ui.colores.TextoPrincipal
 import com.arieldavid.gymapplication.ui.colores.TextoSecundario
@@ -77,10 +78,10 @@ fun RecuperarPasswordScreen(
             },
             modifier = Modifier.fillMaxWidth(),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Color.Gray,
-                unfocusedBorderColor = Color.DarkGray,
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White
+                focusedBorderColor = EstadoPagado,
+                unfocusedBorderColor = TextoSecundario,
+                focusedTextColor = TextoPrincipal,
+                unfocusedTextColor = TextoPrincipal
             )
         )
 
@@ -125,14 +126,14 @@ fun RecuperarPasswordScreen(
                 .fillMaxWidth()
                 .height(55.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color.LightGray
+                containerColor = EstadoPagado,
+                contentColor = MaterialTheme.colorScheme.onPrimary
             ),
-            shape = RoundedCornerShape(4.dp)
+            shape = MaterialTheme.shapes.medium
         ) {
 
             Text(
                 if (loading) "ENVIANDO..." else "ENVIAR CORREO",
-                color = Color.Black,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 2.sp
             )
@@ -179,6 +180,7 @@ fun NuevaPasswordScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(MainBackground)
             .padding(20.dp),
         verticalArrangement = Arrangement.Center
     ) {

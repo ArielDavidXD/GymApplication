@@ -11,7 +11,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.util.concurrent.TimeUnit
 
 object NetworkScanner {
 
@@ -25,17 +24,12 @@ object NetworkScanner {
         val ip = buscarServidor(context)
             ?: return false
 
-        SpringRepository.actualizarIp(ip)
-        LocalApi.actualizarIp(ip)
+        SpringRepository.actualizarIp(context, ip)
+        LocalApi.actualizarIp(context, ip)
         Log.d("SCAN", "Servidor configurado: $ip")
 
         return true
     }
-
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(1000, TimeUnit.MILLISECONDS)
-        .readTimeout(1000, TimeUnit.MILLISECONDS)
-        .build()
 
     private fun obtenerRed(): String {
 
@@ -74,13 +68,13 @@ object NetworkScanner {
     }
 
     // Prueba UNA ip: true solo si /api/ping responde GYM_SERVER
-    private fun probar(ip: String): Boolean {
+    private fun probar(cliente: OkHttpClient, ip: String): Boolean {
         return try {
             val request = Request.Builder()
                 .url("http://$ip:8080/api/ping")
                 .build()
 
-            client.newCall(request).execute().use { response ->
+            cliente.newCall(request).execute().use { response ->
                 response.isSuccessful &&
                         response.body?.string()?.trim() == "GYM_SERVER"
             }
@@ -90,14 +84,14 @@ object NetworkScanner {
     }
 
     // Prueba las 254 ips en paralelo y devuelve la primera que responde
-    private suspend fun escanear(red: String): String? = coroutineScope {
+    private suspend fun escanear(cliente: OkHttpClient, red: String): String? = coroutineScope {
 
         val encontrado = CompletableDeferred<String?>()
 
         val tareas = (1..254).map { host ->
             launch(Dispatchers.IO) {
                 val ip = "$red.$host"
-                if (probar(ip)) {
+                if (probar(cliente, ip)) {
                     encontrado.complete(ip)
                 }
             }
@@ -128,8 +122,12 @@ object NetworkScanner {
         val prefs = context.getSharedPreferences("server", Context.MODE_PRIVATE)
         val guardada = prefs.getString("server_ip", null) ?: return null
 
+        // Atado a la WiFi local: funciona aunque los datos móviles
+        // sean la red principal del teléfono.
+        val cliente = WifiLocal.crearClienteLocal(context, 1000, 1000)
+
         return withContext(Dispatchers.IO) {
-            if (probar(guardada)) guardada else null
+            if (probar(cliente, guardada)) guardada else null
         }
     }
 
@@ -137,11 +135,15 @@ object NetworkScanner {
 
         val prefs = context.getSharedPreferences("server", Context.MODE_PRIVATE)
 
+        // Atado a la WiFi local: funciona aunque los datos móviles
+        // sean la red principal del teléfono.
+        val cliente = WifiLocal.crearClienteLocal(context, 1000, 1000)
+
         // 1. IP guardada
         val guardada = prefs.getString("server_ip", null)
 
         if (guardada != null) {
-            val sigue = withContext(Dispatchers.IO) { probar(guardada) }
+            val sigue = withContext(Dispatchers.IO) { probar(cliente, guardada) }
             if (sigue) {
                 Log.d("SCAN", "IP guardada OK: $guardada")
                 return guardada
@@ -159,7 +161,7 @@ object NetworkScanner {
 
         Log.d("SCAN", "Escaneando $red.x")
 
-        val ip = escanear(red)
+        val ip = escanear(cliente, red)
 
         Log.d("SCAN", "Resultado=$ip")
 

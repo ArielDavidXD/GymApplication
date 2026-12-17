@@ -5,6 +5,8 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Whatshot
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -15,7 +17,10 @@ import com.arieldavid.gymapplication.ui.profile.MembershipCard
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,7 +40,6 @@ import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.arieldavid.gymapplication.R
-import androidx.compose.ui.platform.LocalContext
 import com.arieldavid.gymapplication.ui.colores.*
 import com.arieldavid.gymapplication.ui.theme.GymApplicationTheme
 import androidx.compose.runtime.*
@@ -49,6 +53,9 @@ import com.arieldavid.gymapplication.local.database.DatabaseProvider
 import com.arieldavid.gymapplication.local.entity.ClientEntity
 import com.arieldavid.gymapplication.repository.TrainerRepository
 import com.arieldavid.gymapplication.ui.EntradasRepository
+import com.arieldavid.gymapplication.ui.racha.RACHAS_ACTIVAS
+import com.arieldavid.gymapplication.ui.racha.RachaRepository
+import com.arieldavid.gymapplication.ui.theme.DoradoPremium
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.Dispatchers
@@ -273,8 +280,8 @@ fun HomeScreen(navController: NavController) {
 
         if (ip != null) {
 
-            SpringRepository.actualizarIp(ip)
-            LocalApi.actualizarIp(ip)
+            SpringRepository.actualizarIp(context, ip)
+            LocalApi.actualizarIp(context, ip)
 
         } else if (hayWifi(context) &&
             System.currentTimeMillis() - ultimoEscaneo >= INTERVALO_ESCANEO_MS) {
@@ -416,7 +423,7 @@ fun HomeScreen(navController: NavController) {
         modifier = Modifier
             .fillMaxSize()
             .background(MainBackground)
-            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(top = 10.dp)
             .padding(horizontal = 16.dp)
     ) {
@@ -436,12 +443,7 @@ fun HomeScreen(navController: NavController) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Spacer(modifier = Modifier.height(20.dp))
-
-
-        Spacer(
-            modifier = Modifier.height(16.dp)
-        )
+        Spacer(modifier = Modifier.height(16.dp))
 
         MembershipCard(
             fechaPago = fechaPago
@@ -465,7 +467,6 @@ fun TopBar() {
         modifier = Modifier
             .fillMaxWidth()
             .background(MainBackground)
-            .statusBarsPadding() // 🔥 ESTO ES LA CLAVE
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -528,7 +529,64 @@ fun QRSection(
         mutableStateOf(false)
     }
     val context = LocalContext.current
+
+    // True si ya se registró la entrada hoy (se guarda en prefs al escanear)
+    var entradaRegistrada by remember {
+        mutableStateOf(
+            context.getSharedPreferences("auth", Context.MODE_PRIVATE)
+                .getString("entrada_hoy", null) == LocalDate.now().toString()
+        )
+    }
+
+    // Nombre para el diálogo de bienvenida tras registrar la entrada
+    var nombreBienvenida by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    // Racha de días consecutivos (se calcula con los datos del celular)
+    var racha by remember {
+        mutableIntStateOf(0)
+    }
+
     val scope = rememberCoroutineScope()
+
+    // Guarda en prefs que hoy ya se registró la entrada (para el chip del Home)
+    fun registrarEntradaLocal() {
+        entradaRegistrada = true
+        context.getSharedPreferences("auth", Context.MODE_PRIVATE)
+            .edit()
+            .putString("entrada_hoy", LocalDate.now().toString())
+            .apply()
+
+        // Suma hoy a la racha al instante, sin esperar a Supabase
+        if (RACHAS_ACTIVAS) {
+            scope.launch(Dispatchers.IO) {
+                RachaRepository.registrarHoy(context)
+                racha = RachaRepository.rachaLocal(context)
+            }
+        }
+    }
+
+    if (RACHAS_ACTIVAS) {
+        LaunchedEffect(Unit) {
+
+            // 1. Racha con lo que ya hay guardado: funciona sin internet
+            racha = RachaRepository.rachaLocal(context)
+
+            // 2. Si hay sesión, se intenta traer el historial de Supabase
+            val prefs = context.getSharedPreferences("auth", Context.MODE_PRIVATE)
+            val token = prefs.getString("access_token", null)
+            val idCliente = prefs.getString("id_clientes", null)
+                ?: prefs.getString("linked_client_id", null)
+
+            if (token != null && idCliente != null &&
+                RachaRepository.sincronizar(context, token, idCliente)
+            ) {
+                racha = RachaRepository.rachaLocal(context)
+            }
+        }
+    }
+
     val scanLauncher = rememberLauncherForActivityResult(
         contract = ScanContract()
     ) { result ->
@@ -588,11 +646,8 @@ fun QRSection(
 
                         if (respuesta.ok) {
 
-                            Toast.makeText(
-                                context,
-                                "Bienvenido ${respuesta.nombre}",
-                                Toast.LENGTH_LONG
-                            ).show()
+                            registrarEntradaLocal()
+                            nombreBienvenida = respuesta.nombre
 
                         } else {
 
@@ -636,11 +691,10 @@ fun QRSection(
 
                                         "ACEPTADA" -> {
 
-                                            Toast.makeText(
-                                                context,
-                                                "✅ Entrada aprobada. ¡Bienvenido!",
-                                                Toast.LENGTH_LONG
-                                            ).show()
+                                            registrarEntradaLocal()
+                                            nombreBienvenida =
+                                                context.getSharedPreferences("auth", Context.MODE_PRIVATE)
+                                                    .getString("nombre", null)
 
                                             return@launch
                                         }
@@ -649,7 +703,7 @@ fun QRSection(
 
                                             Toast.makeText(
                                                 context,
-                                                "❌ Solicitud rechazada",
+                                                "Solicitud rechazada",
                                                 Toast.LENGTH_LONG
                                             ).show()
 
@@ -855,11 +909,21 @@ fun QRSection(
                             )
                         }
 
-                        Toast.makeText(
-                            context,
-                            resultado.mensaje,
-                            Toast.LENGTH_LONG
-                        ).show()
+                        if (resultado.ok) {
+
+                            registrarEntradaLocal()
+                            nombreBienvenida =
+                                context.getSharedPreferences("auth", Context.MODE_PRIVATE)
+                                    .getString("nombre", null)
+
+                        } else {
+
+                            Toast.makeText(
+                                context,
+                                resultado.mensaje,
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
 
                     } catch (e: Exception) {
 
@@ -881,6 +945,75 @@ fun QRSection(
         }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
+
+            AnimatedVisibility(visible = entradaRegistrada) {
+
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+
+                    Surface(
+                        color = EstadoPagado.copy(alpha = 0.15f),
+                        shape = RoundedCornerShape(50)
+                    ) {
+
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = EstadoPagado,
+                                modifier = Modifier.size(16.dp)
+                            )
+
+                            Spacer(modifier = Modifier.width(6.dp))
+
+                            Text(
+                                text = "Entrada registrada hoy",
+                                color = EstadoPagado,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+            }
+
+            if (RACHAS_ACTIVAS && racha >= 2) {
+
+                Surface(
+                    color = DoradoPremium.copy(alpha = 0.15f),
+                    shape = RoundedCornerShape(50)
+                ) {
+
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+
+                        Icon(
+                            imageVector = Icons.Default.Whatshot,
+                            contentDescription = null,
+                            tint = DoradoPremium,
+                            modifier = Modifier.size(16.dp)
+                        )
+
+                        Spacer(modifier = Modifier.width(6.dp))
+
+                        Text(
+                            text = "Racha: $racha días seguidos",
+                            color = DoradoPremium,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+            }
 
             Button(
                 onClick = {
@@ -911,10 +1044,21 @@ fun QRSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(60.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color.LightGray),
-                shape = RoundedCornerShape(8.dp)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = EstadoPagado,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                shape = MaterialTheme.shapes.medium
             ) {
-                Text("Escanear código QR", color = Color.Black, fontWeight = FontWeight.Bold)
+                Icon(
+                    imageVector = Icons.Default.QrCodeScanner,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Text("Escanear código QR", fontWeight = FontWeight.Bold)
             }
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -951,6 +1095,42 @@ fun QRSection(
                     }
                 )
             }
+
+            if (nombreBienvenida != null) {
+
+                AlertDialog(
+                    onDismissRequest = {
+                        nombreBienvenida = null
+                    },
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = EstadoPagado,
+                            modifier = Modifier.size(48.dp)
+                        )
+                    },
+                    title = {
+                        Text(
+                            text = if (nombreBienvenida.isNullOrBlank()) "¡Bienvenido!"
+                            else "¡Bienvenido, $nombreBienvenida!",
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    text = {
+                        Text("Tu entrada quedó registrada.")
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                nombreBienvenida = null
+                            }
+                        ) {
+                            Text("Genial")
+                        }
+                    }
+                )
+            }
         }
     }
 
@@ -963,7 +1143,10 @@ fun QRSection(
 
         val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
 
-        NavigationBar(containerColor = MainBackground) {
+        NavigationBar(
+            containerColor = MainBackground,
+            tonalElevation = 0.dp
+        ) {
 
             NavigationBarItem(
                 selected = currentRoute == "home",
@@ -976,10 +1159,11 @@ fun QRSection(
                 icon = {
                     Icon(
                         imageVector = Icons.Default.Home,
-                        contentDescription = "Home"
+                        contentDescription = "Inicio"
                     )
                 },
-                label = { Text("HOME") }
+                label = { Text("INICIO") },
+                colors = coloresBarra()
             )
 
             NavigationBarItem(
@@ -993,10 +1177,11 @@ fun QRSection(
                 icon = {
                     Icon(
                         Icons.Default.Payment,
-                        contentDescription = "Plans"
+                        contentDescription = "Planes"
                     )
                 },
-                label = { Text("PLANS") }
+                label = { Text("PLANES") },
+                colors = coloresBarra()
             )
 
             NavigationBarItem(
@@ -1010,10 +1195,11 @@ fun QRSection(
                 icon = {
                     Icon(
                         imageVector = Icons.Default.FitnessCenter,
-                        contentDescription = "TRAINER"
+                        contentDescription = "Entrenadores"
                     )
                 },
-                label = { Text("TRAINERS") }
+                label = { Text("TRAINERS") },
+                colors = coloresBarra()
             )
 
             NavigationBarItem(
@@ -1026,14 +1212,24 @@ fun QRSection(
                 },
                 icon = {
                     Icon(
-                        Icons.Default.Person,
-                        contentDescription = "Profile"
+                        imageVector = Icons.Default.Person,
+                        contentDescription = "Perfil"
                     )
                 },
-                label = { Text("PROFILE") }
+                label = { Text("PERFIL") },
+                colors = coloresBarra()
             )
         }
     }
+
+    @Composable
+    fun coloresBarra() = NavigationBarItemDefaults.colors(
+        selectedIconColor = EstadoPagado,
+        selectedTextColor = EstadoPagado,
+        indicatorColor = EstadoPagado.copy(alpha = 0.15f),
+        unselectedIconColor = TextoSecundario,
+        unselectedTextColor = TextoSecundario
+    )
 
     //////////////////////////////////////////////////////////
 // 👀 PREVIEW
