@@ -543,6 +543,11 @@ fun QRSection(
         mutableStateOf<String?>(null)
     }
 
+    // True mientras recepción revisa la solicitud de entrada
+    var esperandoAprobacion by remember {
+        mutableStateOf(false)
+    }
+
     // Racha de días consecutivos (se calcula con los datos del celular)
     var racha by remember {
         mutableIntStateOf(0)
@@ -659,6 +664,13 @@ fun QRSection(
 
                             if (respuesta.mensaje == "Solicitud enviada") {
 
+                                // Muestra el aviso de "esperando recepción"; el
+                                // finally lo cierra en cualquier salida (aceptada,
+                                // rechazada, error o expirada).
+                                esperandoAprobacion = true
+
+                                try {
+
                                 repeat(120) { // Espera como máximo 1 minuto (120 x 500 ms)
 
                                     delay(500)
@@ -728,6 +740,10 @@ fun QRSection(
                                     "La solicitud expiró. Inténtalo nuevamente.",
                                     Toast.LENGTH_LONG
                                 ).show()
+
+                                } finally {
+                                    esperandoAprobacion = false
+                                }
                             }
                         }
 
@@ -1032,6 +1048,11 @@ fun QRSection(
                     }
 
 
+                    // Pre-calienta el servidor local EN PARALELO con la cámara:
+                    // el descubrimiento (IP guardada o escaneo de subred) corre
+                    // mientras el usuario apunta al QR, no después del beep.
+                    scope.launch { NetworkScanner.asegurarServidor(context) }
+
                     val options = ScanOptions().apply {
                         setPrompt("Escanea el código QR")
                         setDesiredBarcodeFormats(ScanOptions.QR_CODE)
@@ -1129,6 +1150,28 @@ fun QRSection(
                             Text("Genial")
                         }
                     }
+                )
+            }
+
+            if (esperandoAprobacion) {
+
+                AlertDialog(
+                    onDismissRequest = { },
+                    icon = {
+                        CircularProgressIndicator()
+                    },
+                    title = {
+                        Text(
+                            text = "Esperando a recepción",
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    text = {
+                        Text(
+                            "Tu entrada está siendo revisada por el personal del gimnasio. Aguardá un momento."
+                        )
+                    },
+                    confirmButton = { }
                 )
             }
         }
